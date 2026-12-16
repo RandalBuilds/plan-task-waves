@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Task waves</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; color: #e8e8ee; background: #14141b;
+         background-image: radial-gradient(#2a2a38 1px, transparent 1px); background-size: 20px 20px; }
+  h1 { margin: 0; padding: 20px 32px 0; font-size: 18px; font-weight: 600; }
+  p.hint { margin: 4px 32px 0; color: #8b8ba0; font-size: 12px; }
+  #canvas { position: relative; display: flex; gap: 110px; padding: 32px; width: max-content; min-width: 100%; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .wave { display: flex; flex-direction: column; gap: 20px; min-width: 250px; }
+  .wave-title { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8b8ba0; }
+  .card { position: relative; background: #22222e; border: 1px solid #38384a; border-left: 4px solid var(--accent);
+          border-radius: 10px; padding: 12px 14px; cursor: pointer; transition: opacity .15s, box-shadow .15s; }
+  .card .id { font-size: 11px; color: var(--accent); font-weight: 600; }
+  .card .title { font-weight: 600; margin: 2px 0 6px; }
+  .card .files { font: 11px/1.4 ui-monospace, Consolas, monospace; color: #9a9ab0; word-break: break-all; }
+  .card::before, .card::after { content: ""; position: absolute; top: 50%; width: 10px; height: 10px; margin-top: -5px;
+          border-radius: 50%; background: #14141b; border: 2px solid var(--accent); }
+  .card::before { left: -7px; } .card::after { right: -7px; }
+  .card.first::before, .card.last::after { display: none; }
+  .dim { opacity: .3; }
+  .card.active { box-shadow: 0 0 0 2px var(--accent); }
+  path { fill: none; stroke: #5b5b78; stroke-width: 2; transition: opacity .15s, stroke .15s; }
+  path.on { stroke: #f4b860; stroke-width: 3; }
+</style>
+</head>
+<body>
+<h1>Task waves</h1>
+<p class="hint">Waves run left to right. Click a task to highlight what it depends on and what depends on it.</p>
+<div id="canvas"><svg id="lines"></svg></div>
+<script src="waves-data.js"></script>
+<script>
+
+const COLORS = ["#f4b860", "#6cb4ee", "#7ed6a0", "#c79cf0", "#f08a8a"];
+const canvas = document.getElementById("canvas"), svg = document.getElementById("lines");
+const cards = {}, edges = [];
+
+Object.keys(WAVE_NAMES).map(Number).sort((a, b) => a - b).forEach(w => {
+  const col = document.createElement("div"); col.className = "wave";
+  col.innerHTML = `<div class="wave-title">${WAVE_NAMES[w]}</div>`;
+  TASKS.filter(t => t.wave === w).forEach(t => {
+    const c = document.createElement("div"); c.className = "card";
+    c.style.setProperty("--accent", COLORS[w % COLORS.length]);
+    if (!t.deps.length) c.classList.add("first");
+    if (!TASKS.some(o => o.deps.includes(t.id))) c.classList.add("last");
+    c.innerHTML = `<div class="id">${t.id}</div><div class="title">${t.title}</div><div class="files">${t.files.join("<br>")}</div>`;
+    c.onclick = () => select(t.id);
+    cards[t.id] = c; col.appendChild(c);
+  });
+  canvas.appendChild(col);
+});
+
+function draw() {
+  svg.querySelectorAll("path").forEach(p => p.remove()); edges.length = 0;
+  const base = canvas.getBoundingClientRect();
+  svg.setAttribute("viewBox", `0 0 ${base.width} ${base.height}`);
+  TASKS.forEach(t => t.deps.forEach(d => {
+    const a = cards[d].getBoundingClientRect(), b = cards[t.id].getBoundingClientRect();
+    const x1 = a.right - base.left + 7, y1 = a.top + a.height / 2 - base.top;
+    const x2 = b.left - base.left - 7,  y2 = b.top + b.height / 2 - base.top, k = Math.max(40, (x2 - x1) / 2);
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", `M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2},${y2}`);
+    svg.appendChild(p); edges.push({ from: d, to: t.id, el: p });
+  }));
+}
+
+let selected = null;
+function select(id) {
+  selected = selected === id ? null : id;
+  const related = new Set(selected ? [selected] : []);
+  edges.forEach(e => { const on = selected && (e.from === selected || e.to === selected);
+    e.el.classList.toggle("on", !!on); if (on) { related.add(e.from); related.add(e.to); } });
+  Object.entries(cards).forEach(([k, c]) => {
+    c.classList.toggle("active", k === selected);
+    c.classList.toggle("dim", !!selected && !related.has(k));
+  });
+}
+
+draw(); addEventListener("resize", draw); document.fonts && document.fonts.ready.then(draw);
+</script>
+</body>
+</html>
